@@ -1,0 +1,116 @@
+<!DOCTYPE html><html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Cricket 3D – Offline</title>
+<style>
+  :root{--bg1:#07111b;--bg2:#0b1a2b;--panel:#0f1b2a;--accent:#59f0b5;--muted:#9fb3c8;--text:#eef6ff}
+  html,body{margin:0;height:100%;background:linear-gradient(180deg,var(--bg1),var(--bg2));color:var(--text);font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Arial;overflow:hidden}
+  #hud{position:fixed;inset:0;display:grid;grid-template-rows:auto 1fr auto;pointer-events:none}
+  .card{pointer-events:auto;background:rgba(15,27,42,.7);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:10px 12px;margin:10px;color:var(--text)}
+  #score{display:flex;gap:14px;align-items:center}
+  #controls{justify-self:end;display:flex;gap:8px;align-items:center}
+  .btn{border:0;border-radius:12px;padding:10px 14px;font-weight:800}
+  .primary{background:var(--accent);color:#052a15}
+  .ghost{background:transparent;color:var(--text);border:1px solid rgba(255,255,255,.15)}
+  #help{justify-self:center}
+  .kbd{font-weight:700;background:rgba(255,255,255,.06);padding:4px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.08)}
+  #joystick{position:fixed;left:12px;bottom:88px;width:120px;height:120px;border-radius:999px;background:rgba(255,255,255,.06);border:1px dashed rgba(255,255,255,.15);pointer-events:auto;touch-action:none}
+  #joystick>div{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:56px;height:56px;border-radius:999px;background:rgba(255,255,255,.18)}
+  #btnHit{position:fixed;right:12px;bottom:88px;width:120px;height:120px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.15);display:grid;place-items:center;font-weight:900;font-size:20px;pointer-events:auto;touch-action:manipulation}
+  #center{position:fixed;inset:0;display:grid;place-items:center}
+  #modal{max-width:760px;text-align:center}
+  canvas{display:block;width:100vw;height:100vh}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud">
+  <div class="card" id="score">
+    <div><small style="color:var(--muted)">Runs</small><br><b id="runs">0</b></div>
+    <div><small style="color:var(--muted)">Wkts</small><br><b id="wkts">0</b></div>
+    <div><small style="color:var(--muted)">Over</small><br><b id="over">0.0</b></div>
+    <div><small style="color:var(--muted)">High</small><br><b id="high">0</b></div>
+  </div>
+  <div class="card" id="controls">
+    <button class="btn primary" id="play">Play</button>
+    <button class="btn ghost" id="reset">Reset</button>
+  </div>
+  <div class="card" id="help">Swipe in the left circle to set <b>angle</b> & <b>power</b>. Tap <span class="kbd">HIT</span> to swing. Hold to charge.</div>
+</div>
+<div id="joystick" class="card"><div></div></div>
+<div id="btnHit" class="card">HIT</div>
+<div id="center">
+  <div id="modal" class="card">
+    <h1>Cricket 3D – Offline Prototype 🏏</h1>
+    <p style="color:var(--muted)">Single-file build (no internet required). Light 3D look, touch-first controls, bounce/seam, and saving. This is a graphics+physics slice; we’ll add fielding/AI/teams next.</p>
+    <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+      <button class="btn primary" id="start">Start Demo</button>
+      <button class="btn ghost" id="net">Net Practice</button>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  const DPR = Math.min(2, window.devicePixelRatio||1);
+  const cvs = document.getElementById('view');
+  const ctx = cvs.getContext('2d');
+  function resize(){ cvs.width = Math.floor(innerWidth*DPR); cvs.height = Math.floor(innerHeight*DPR);} resize(); addEventListener('resize', resize, {passive:true});// ───────────────── Tiny 3D-ish renderer (Canvas 2D with perspective) ─────────── const V = (x=0,y=0,z=0)=>({x,y,z}); function add(a,b){return V(a.x+b.x,a.y+b.y,a.z+b.z)} function sub(a,b){return V(a.x-b.x,a.y-b.y,a.z-b.z)} function mul(a,s){return V(a.xs,a.ys,a.zs)} function dot(a,b){return a.xb.x+a.yb.y+a.zb.z} function len(a){return Math.hypot(a.x,a.y,a.z)} function norm(a){const L=len(a)||1;return V(a.x/L,a.y/L,a.z/L)} const Cam={pos:V(22,14,28),look:V(0,4,0),up:V(0,1,0),fov:55} function project(P){ // Simple camera transform: look-at matrix (approx) then perspective const zaxis = norm(sub(Cam.pos,Cam.look)); const xaxis = norm({x:Cam.up.yzaxis.z - Cam.up.zzaxis.y, y:Cam.up.zzaxis.x - Cam.up.xzaxis.z, z:Cam.up.xzaxis.y - Cam.up.yzaxis.x}); const yaxis = {x:zaxis.yxaxis.z - zaxis.zxaxis.y, y:zaxis.zxaxis.x - zaxis.xxaxis.z, z:zaxis.xxaxis.y - zaxis.yxaxis.x}; const t = sub(P, Cam.pos); const px = dot(t,xaxis), py = dot(t,yaxis), pz = dot(t,{x:-zaxis.x,y:-zaxis.y,z:-zaxis.z}); const f = 1/Math.tan(Cam.fovMath.PI/360); const sx = (pxf/pz)cvs.height + cvs.width0.5; const sy = (-py*f/pz)cvs.height + cvs.height0.5; return {x:sx,y:sy,z:pz, ok:pz>0.1}; }
+
+// ───────────────── Scene objects ───────────────── const G = {mode:'menu', runs:0,wkts:0,balls:0,maxBalls:12, hi:Number(localStorage.getItem('c3d_off_hi')||0)}; const runsEl = document.getElementById('runs'), wktsEl=document.getElementById('wkts'), overEl=document.getElementById('over'), highEl=document.getElementById('high'); highEl.textContent=G.hi;
+
+const groundR=48; const pitchLen=20, pitchW=3; const bat={pos:V(11,0.8,-6.2), angY: -0.9, angX:-0.3, swing:0, charge:0}; const ball={pos:V(-18,1.2,0.4), vel:V(18,2.6,-0.6), r:0.18, state:'bowl', firstGround:false};
+
+function bowl(){ ball.pos=V(-18,1.2, 0.4-(Math.random()-0.5)*0.6); ball.vel=V(18+Math.random()*1.2,2.4+Math.random()*0.8,-0.8+(Math.random()-0.5)*0.8); ball.state='bowl'; ball.firstGround=false; } function start(){ G.mode='play'; G.runs=0;G.wkts=0;G.balls=0; updateHUD(); bowl(); center.style.display='none'; } function endBall(outc){ if(typeof outc==='number') G.runs+=outc; else if(outc==='w') G.wkts++; G.balls++; updateHUD(); if(G.runs>G.hi){G.hi=G.runs; localStorage.setItem('c3d_off_hi',G.hi); highEl.textContent=G.hi;} if(G.balls>=G.maxBalls||G.wkts>=10){ G.mode='menu'; center.style.display='grid'; center.querySelector('h1').textContent='Demo Over'; center.querySelector('p').textContent=Score: ${G.runs}/${G.wkts} in ${Math.floor(G.balls/6)}.${G.balls%6} overs; } else bowl(); } function updateHUD(){ runsEl.textContent=G.runs; wktsEl.textContent=G.wkts; overEl.textContent=${Math.floor(G.balls/6)}.${G.balls%6}; }
+
+// ───────────────── Controls ───────────────── const stick=document.getElementById('joystick'); const puck=stick.firstElementChild; let drag=false, sX=0,sY=0; const aim={h:0,v:0}; function sStart(x,y){ drag=true; sX=x;sY=y; } function sMove(x,y){ if(!drag) return; const dx=x-sX, dy=y-sY; const r=50; const m=Math.min(Math.hypot(dx,dy),r); const a=Math.atan2(dy,dx); puck.style.left=calc(50% + ${Math.cos(a)*m}px); puck.style.top=calc(50% + ${Math.sin(a)*m}px); aim.h=Math.max(-0.7,Math.min(0.7,dx/120)); bat.charge=Math.max(0,Math.min(1,m/r)); } function sEnd(){ drag=false; puck.style.left='50%'; puck.style.top='50%'; } stick.addEventListener('touchstart',e=>{const t=e.touches[0]; sStart(t.clientX,t.clientY);},{passive:true}); stick.addEventListener('touchmove',e=>{const t=e.touches[0]; sMove(t.clientX,t.clientY);},{passive:true}); stick.addEventListener('touchend',sEnd,{passive:true}); stick.addEventListener('mousedown',e=>sStart(e.clientX,e.clientY)); addEventListener('mousemove',e=>sMove(e.clientX,e.clientY)); addEventListener('mouseup',sEnd);
+
+const btnHit=document.getElementById('btnHit'); let swingT=0, swinging=false; function hitDown(){ if(G.mode!=='play') return; swinging=true; swingT=0; } btnHit.addEventListener('touchstart',()=>hitDown(),{passive:true}); btnHit.addEventListener('touchend',()=>{}, {passive:true}); btnHit.addEventListener('mousedown',()=>hitDown());
+
+document.getElementById('start').onclick=start; document.getElementById('net').onclick=start; document.getElementById('play').onclick=start; document.getElementById('reset').onclick=()=>{center.style.display='grid'; G.mode='menu'};
+
+// ───────────────── Simulation ───────────────── const grav=-9.82; const dtBase=1/60; let tPrev=performance.now(); function step(dt){ if(G.mode!=='play') return; // Bowl/flight ball.vel.y += gravdt0.6; // light gravity scaling for pleasing arc ball.pos = add(ball.pos, mul(ball.vel, dt)); // Bounce on pitch (x in [-10,10]) if(ball.pos.y<=0.12 && Math.abs(ball.pos.z)<=1.6){ ball.pos.y=0.12; if(!ball.firstGround){ ball.firstGround=true; } ball.vel.y = Math.abs(ball.vel.y)*0.62; ball.vel.x *= 0.98; ball.vel.z *= 0.98; } // Wicket line if(ball.state==='bowl' && ball.pos.x>11.9 && !swinging){ G.wkts++; endBall('w'); }
+
+// Bat swing
+if(swinging){ swingT += dt*(2+bat.charge*1.8); const k=Math.min(1,swingT); bat.angX = -1.2 + Math.sin(k*3.2)*1.6; bat.angY = -0.9 - aim.h*0.7; if(k>=1){ swinging=false; bat.charge=0; }
+  // Check contact region
+  const bp = V(bat.pos.x,bat.pos.y,bat.pos.z); const dx=ball.pos.x-bp.x, dz=ball.pos.z-bp.z; const d=Math.hypot(dx,dz);
+  if(d<1.4 && ball.pos.y<1.6){ const power=7 + 13*bat.charge; const dir=V(1.2 + aim.h*0.8, 0.9 + bat.charge*0.5, -0.6 + aim.h*0.5); ball.vel = mul(norm(dir), power); }
+} else { bat.angX = -0.4; bat.angY = -0.9 - aim.h*0.6; }
+
+// End logic after first ground
+if(ball.firstGround && ball.pos.y<=0.13 && Math.abs(ball.vel.y)<0.1){ const d = Math.abs(ball.pos.x + 18); let r=0; if(d>34) r=6; else if(d>24) r=4; else if(d>16) r=3; else if(d>10) r=2; else if(d>4) r=1; endBall(r); }
+
+}
+
+// ───────────────── Drawing ───────────────── function drawCircle(x,y,r,fill,stroke){ ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); if(fill){ctx.fillStyle=fill; ctx.fill();} if(stroke){ctx.strokeStyle=stroke; ctx.stroke();} }
+
+function render(){ ctx.clearRect(0,0,cvs.width,cvs.height); // Outfield gradient const g=ctx.createRadialGradient(cvs.width0.5,cvs.height0.8,10, cvs.width0.5,cvs.height0.9, Math.max(cvs.width,cvs.height)*0.8); g.addColorStop(0,'#0e3b2e'); g.addColorStop(1,'#0a291f'); ctx.fillStyle=g; ctx.fillRect(0,0,cvs.width,cvs.height);
+
+// Ground circle
+for(let r=groundR; r>0; r-=2){ const p=project(V(0,0,0)); if(!p.ok) break; ctx.beginPath(); ctx.ellipse(cvs.width*0.5,cvs.height*0.7, r*18, r*8,0,0,Math.PI*2); ctx.fillStyle = r%4? '#145a3a':'#125235'; ctx.globalAlpha=0.95; ctx.fill(); }
+ctx.globalAlpha=1;
+
+// Pitch
+const p1 = project(V(-pitchLen/2,0.01,-pitchW/2)); const p2=project(V(pitchLen/2,0.01,pitchW/2)); if(p1.ok&&p2.ok){ ctx.fillStyle='#c9a36a'; ctx.fillRect(p1.x, p2.y, (p2.x-p1.x), (p1.y-p2.y)); }
+
+// Stumps (simple)
+const s=project(V(12,0, -6)); if(s.ok){ const h=project(V(12,1, -6)); const w=4; ctx.fillStyle='#eee'; ctx.fillRect(s.x-8, h.y, 4, s.y-h.y); ctx.fillRect(s.x-2, h.y, 4, s.y-h.y); ctx.fillRect(s.x+4, h.y, 4, s.y-h.y); ctx.fillRect(s.x-10, h.y-6, 28, 4); }
+
+// Bat rectangle oriented by angles
+const bx = bat.pos.x, by=bat.pos.y, bz=bat.pos.z; const L=3, W=0.7; // approximate blade size
+const ux = Math.cos(bat.angY), uz = Math.sin(bat.angY); // lateral
+const tip = V(bx + L*ux, by + Math.sin(-bat.angX)*0.6, bz + L*uz);
+const base = V(bx, by, bz);
+const pTip=project(tip), pBase=project(base);
+if(pTip.ok&&pBase.ok){ ctx.strokeStyle='rgba(0,0,0,.4)'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(pBase.x,pBase.y); ctx.lineTo(pTip.x,pTip.y); ctx.stroke(); ctx.lineWidth=1; ctx.strokeStyle='rgba(255,255,255,.5)'; ctx.beginPath(); ctx.moveTo(pBase.x+2,pBase.y); ctx.lineTo(pTip.x+2,pTip.y); ctx.stroke(); }
+
+// Ball
+const pb=project(ball.pos); if(pb.ok){ drawCircle(pb.x,pb.y, 6*DPR, '#e63946'); }
+
+}
+
+function loop(now){ const dt=Math.min(0.033, (now-tPrev)/1000); tPrev=now; step(dt); render(); requestAnimationFrame(loop); } requestAnimationFrame(loop); })(); </script>
+
+</body>
+</html>
